@@ -1,62 +1,63 @@
 # IncidentClue
 
-IncidentClue is an AI-powered incident investigation application built with
-Python, FastAPI, LangGraph and React. It uses LLM tool calling, structured outputs
-and optional Retrieval-Augmented Generation (RAG) to investigate recorded logs
-and service health. PostgreSQL checkpointing preserves evidence and progress
-across pauses and restarts.
+IncidentClue investigates recorded service incidents using an AI agent. It reads
+logs and health snapshots, then returns a hypothesis with evidence references,
+missing information and suggested checks. If the evidence is insufficient, it
+says so.
 
-![Completed investigation with evidence and runbook guidance](docs/images/completed-investigation.png)
+The **Python backend** uses FastAPI, LangGraph and PostgreSQL to limit model
+and tool calls, save progress and resume interrupted investigations.
 
-## Contents
-
-- [Technology choices](#technology-choices)
-- [Implemented capabilities](#implemented-capabilities)
-- [Architecture](#architecture)
-- [Quick start](#quick-start)
-- [Documentation](#documentation)
-
-## Technology choices
-
-| Technology | Purpose |
-| --- | --- |
-| Python + Pydantic | Backend logic, typed schemas and structured LLM output validation |
-| FastAPI + Uvicorn | REST API |
-| React + TypeScript + Vite | Browser interface |
-| LangGraph | Stateful agent orchestration with bounded tool calling |
-| Groq + OpenAI Python SDK | LLM inference, tool calling and structured output requests |
-| PostgreSQL + PostgresSaver | Durable checkpointing, saved state and recovery |
-| pgvector | Semantic vector search over runbook passages for RAG |
-| FastEmbed + ONNX Runtime | Local CPU embeddings for runbooks and incident queries |
-| Docker Compose + Nginx | One-command startup and API proxy |
-| GitHub Actions + pytest + Playwright | Continuous integration, backend tests and browser end-to-end tests |
-
-## Implemented capabilities
-
-- **Structured LLM outputs:** Hypotheses with evidence references,
-  missing information and diagnostic checks, validated through Pydantic and
-  application rules.
-- **LangGraph agent orchestration:** Model-selected tools run within enforced
-  limits of three model requests and two read-only tool attempts.
-- **Durable checkpointing and recovery:** PostgreSQL preserves investigation progress.
-  Saved outputs are reused after interruption; uncertain attempts block replay
-  to protect budgets.
-- **Unified investigation lifecycle:** Create, inspect, pause and resume the same
-  investigation through the browser, REST API or developer CLI.
-- **Tested failure handling:** Real PostgreSQL crash and concurrency tests,
-  browser tests and package/container CI, using fake providers for routine checks.
-- **Retrieval-Augmented Generation (RAG):** Local embeddings and pgvector supply saved,
-  separately cited guidance. Integration is verified.
+[Architecture](#architecture) &middot; [Technology choices](#technology-choices) &middot; [Example investigation](#example-investigation) &middot; [Quick start](#quick-start) &middot; [Documentation](#documentation)
 
 ## Architecture
 
-Use the React browser interface, FastAPI REST API or Python CLI. All three use the
-same investigation engine and durable PostgreSQL lifecycle.
+The browser calls the REST API. The API and Python CLI share the same code
+to create, inspect, pause and resume an investigation by ID.
 
 ![IncidentClue architecture showing the shared lifecycle, PostgreSQL checkpoints and optional runbook search](docs/architecture.svg)
 
-Resume runs until completion, pause or failure. Explore the
-[agent workflow and recovery](docs/workflow.md).
+### How an investigation works
+
+1. **Gather evidence.** LangGraph routes the agent between deciding what to
+   look up and running read-only tools. The backend enforces a limit of three
+   model requests and two tool attempts per investigation.
+2. **Consult runbooks when enabled.** Local embeddings and pgvector retrieve
+   relevant passages. The agent cites runbook guidance separately from
+   observations about the incident.
+3. **Validate the result.** Pydantic checks the response structure. Application
+   code verifies that cited evidence IDs exist. Suggested checks are never
+   executed automatically.
+
+**Crash recovery.** PostgreSQL stores graph checkpoints and a separate record of
+each attempt. If a crash occurs after an output is saved but before the graph
+advances, the backend reuses that output. If an attempt was charged and its
+outcome is unknown, the backend blocks replay to preserve the call limits.
+
+See [agent workflow and recovery](docs/workflow.md) for the decision loop,
+checkpoint boundaries and failure cases.
+
+## Technology choices
+
+| Technology | Role |
+| --- | --- |
+| Python + Pydantic | Investigation logic, typed schemas and response validation |
+| FastAPI + Uvicorn | REST endpoints for managing investigations |
+| LangGraph | Tool selection, execution and diagnosis workflow |
+| PostgreSQL + PostgresSaver | Durable graph checkpoints and recovery |
+| Groq + OpenAI Python SDK | Model inference, tool calls and structured responses |
+| FastEmbed + ONNX Runtime | Local CPU embeddings for runbooks and incident queries |
+| pgvector | Similarity search over runbook passages |
+| Docker Compose + Nginx | Local deployment and API proxy |
+| GitHub Actions + pytest + Playwright | CI, backend tests and browser tests |
+| React + TypeScript + Vite | Browser interface |
+
+## Example investigation
+
+The completed investigation shows the evidence behind the hypothesis alongside
+separately cited runbook guidance.
+
+![Completed investigation with evidence and runbook guidance](docs/images/completed-investigation.png)
 
 ## Quick start
 
@@ -108,7 +109,8 @@ to supply a local model, ingest runbooks and enable retrieval in this same stack
 
 The [CI workflow](.github/workflows/ci.yml) checks backend packages on Linux
 (Python 3.12/3.13) and Windows (3.13), PostgreSQL recovery, containers and the
-frontend.
+frontend. Recovery and concurrency tests use a real PostgreSQL database.
+Routine checks use fake model providers.
 
 For local test commands and environment setup, see the [backend](backend/README.md#tests-and-package-checks)
 and [frontend](frontend/README.md#tests) guides. The [RAG evaluation summary](evals/rag/README.md)
