@@ -53,20 +53,7 @@ across pauses and restarts.
 Use the React browser interface, FastAPI REST API or Python CLI. All three use the
 same investigation engine and durable PostgreSQL lifecycle.
 
-```mermaid
-flowchart LR
-    Browser[React + TypeScript] -->|/api via Vite or Nginx| API[FastAPI]
-    API --> Lifecycle[Shared lifecycle]
-    CLI[Python CLI: durable commands] --> Lifecycle
-    Lifecycle --> Graph[LangGraph investigation]
-    Lifecycle --> DB[(PostgreSQL: metadata, checkpoints, attempts)]
-    Graph --> DB
-    Graph --> SDK[OpenAI Python SDK to Groq]
-    Graph --> Tools[Allowlisted health, log and optional runbook tools]
-    Tools --> Snapshots[Recorded health and log snapshots]
-    Tools --> Retrieval[Optional RAG: local embeddings + pgvector]
-    Retrieval --> Runbooks[Version 1 runbooks]
-```
+![IncidentClue architecture showing the shared lifecycle, PostgreSQL checkpoints and optional runbook search](docs/architecture.svg)
 
 Resume runs until completion, pause or failure. Explore the
 [agent workflow and recovery](docs/workflow.md).
